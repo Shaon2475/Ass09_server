@@ -292,3 +292,14 @@ app.get("/api/payments/verify", verifyToken, async (req, res) => {
   if (s.metadata.email !== req.user.email) return res.status(403).send({ message: "Forbidden" });
   res.send({ paid: !!(await fulfill(s)) });
 });
+
+// ---------- ImgBB upload (the API key stays on the server) ----------
+app.post("/api/upload", verifyToken, async (req, res) => {
+  if (!req.body.image) return res.status(400).send({ message: "No image provided" });
+  const fd = new FormData();
+  fd.append("image", req.body.image); // base64 string
+  const r = await fetch(`https://api.imgbb.com/1/upload?key=${process.env.IMGBB_API_KEY}`, { method: "POST", body: fd });
+  const j = await r.json();
+  if (!j.success) return res.status(400).send({ message: "Image upload failed" });
+  res.send({ url: j.data.display_url });
+});
