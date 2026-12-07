@@ -171,3 +171,22 @@ app.delete("/api/tuitions/:id", verifyToken, verifyTutor, async (req, res) =>
 
 app.patch("/api/tuitions/:id/toggle", verifyToken, verifyTutor, async (req, res) =>
   res.send(await tuitions.updateOne({ _id: oid(req.params.id), tutorEmail: req.user.email }, [{ $set: { isActive: { $not: "$isActive" } } }])));
+
+app.get("/api/tutor/applicants", verifyToken, verifyTutor, async (req, res) =>
+  res.send(await applications.find({ tutorEmail: req.user.email }).sort({ priority: -1, appliedAt: -1 }).toArray()));
+
+app.patch("/api/applications/:id/status", verifyToken, verifyTutor, async (req, res) => {
+  const { status } = req.body;
+  if (!["accepted", "rejected"].includes(status)) return res.status(400).send({ message: "Invalid status" });
+  res.send(await applications.updateOne({ _id: oid(req.params.id), tutorEmail: req.user.email }, { $set: { status } }));
+});
+
+app.get("/api/tutor/stats", verifyToken, verifyTutor, async (req, res) => {
+  const tutorEmail = req.user.email;
+  const [total, active, applicants] = await Promise.all([
+    tuitions.countDocuments({ tutorEmail }),
+    tuitions.countDocuments({ tutorEmail, approvalStatus: "approved", isActive: true }),
+    applications.countDocuments({ tutorEmail }),
+  ]);
+  res.send({ total, active, applicants, plan: req.user.plan });
+});
