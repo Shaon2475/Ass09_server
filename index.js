@@ -225,3 +225,35 @@ app.get("/api/student/stats", verifyToken, verifyStudent, async (req, res) => {
   ]);
   res.send({ total, accepted, pending, plan: req.user.plan });
 });
+
+// ---------- Admin ----------
+app.get("/api/admin/stats", verifyToken, verifyAdmin, async (req, res) => {
+  const [totalUsers, tutors, pending, approved, rev] = await Promise.all([
+    users.countDocuments(), users.countDocuments({ role: "tutor" }),
+    tuitions.countDocuments({ approvalStatus: "pending" }), tuitions.countDocuments({ approvalStatus: "approved" }),
+    payments.aggregate([{ $group: { _id: null, sum: { $sum: "$amount" } } }]).toArray(),
+  ]);
+  res.send({ totalUsers, tutors, pending, approved, revenue: rev[0]?.sum || 0 });
+});
+
+app.get("/api/admin/users", verifyToken, verifyAdmin, async (req, res) =>
+  res.send(await users.find().sort({ createdAt: -1 }).toArray()));
+
+app.patch("/api/admin/users/:id/role", verifyToken, verifyAdmin, async (req, res) => {
+  const { role } = req.body;
+  if (!["student", "tutor", "admin"].includes(role)) return res.status(400).send({ message: "Invalid role" });
+  if (req.params.id === req.user._id.toString()) return res.status(400).send({ message: "You cannot change your own role" });
+  res.send(await users.updateOne({ _id: oid(req.params.id) }, { $set: { role } }));
+});
+
+app.get("/api/admin/tuitions", verifyToken, verifyAdmin, async (req, res) =>
+  res.send(await tuitions.find().sort({ createdAt: -1 }).toArray()));
+
+app.patch("/api/admin/tuitions/:id/approval", verifyToken, verifyAdmin, async (req, res) => {
+  const { approvalStatus } = req.body;
+  if (!["approved", "rejected"].includes(approvalStatus)) return res.status(400).send({ message: "Invalid status" });
+  res.send(await tuitions.updateOne({ _id: oid(req.params.id) }, { $set: { approvalStatus } }));
+});
+
+app.get("/api/admin/transactions", verifyToken, verifyAdmin, async (req, res) =>
+  res.send(await payments.find().sort({ paidAt: -1 }).toArray()));
