@@ -76,3 +76,29 @@ app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), async
 });
 
 app.use(express.json({ limit: "10mb" }));
+
+// ---------- JWT + role middlewares ----------
+app.post("/api/jwt", async (req, res) => {
+  const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+  if (!session) return res.status(401).send({ message: "Not logged in" });
+  res.send({ token: jwt.sign({ email: session.user.email }, process.env.JWT_SECRET, { expiresIn: "7d" }) });
+});
+
+const verifyToken = async (req, res, next) => {
+  try {
+    const token = req.headers.authorization?.split(" ")[1];
+    const { email } = jwt.verify(token, process.env.JWT_SECRET);
+    req.user = await users.findOne({ email }); // role is always read fresh from DB
+    if (!req.user) throw new Error("no user");
+    next();
+  } catch {
+    res.status(401).send({ message: "Unauthorized" });
+  }
+};
+const roleGuard = (role) => (req, res, next) =>
+  req.user.role === role ? next() : res.status(403).send({ message: `Only ${role}s can do this` });
+const verifyStudent = roleGuard("student");
+const verifyTutor = roleGuard("tutor");
+const verifyAdmin = roleGuard("admin");
+
+app.get("/", (req, res) => res.send("MentorLagbe API is running"));
