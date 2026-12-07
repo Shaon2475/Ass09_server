@@ -323,3 +323,22 @@ app.post("/api/bookmarks/:id", verifyToken, verifyStudent, async (req, res) => {
 
 app.get("/api/student/bookmarks", verifyToken, verifyStudent, async (req, res) =>
   res.send(await tuitions.find({ _id: { $in: (req.user.bookmarks || []).map(oid) } }).toArray()));
+
+// ---------- Reviews (only students with an accepted application) ----------
+app.post("/api/tuitions/:id/reviews", verifyToken, verifyStudent, async (req, res) => {
+  const rating = Number(req.body.rating);
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) return bad(res, "Rating must be 1 to 5");
+  const feedback = req.body.feedback?.trim();
+  if (!feedback) return bad(res, "Please write your feedback");
+  const ok = await applications.findOne({ tuitionId: req.params.id, studentEmail: req.user.email, status: "accepted" });
+  if (!ok) return res.status(403).send({ message: "Only accepted students can review this tuition" });
+  const review = { studentEmail: req.user.email, studentName: req.user.name, rating, feedback: feedback.slice(0, 500), createdAt: new Date() };
+  await tuitions.updateOne({ _id: oid(req.params.id) }, { $pull: { reviews: { studentEmail: req.user.email } } }); // one review per student
+  res.send(await tuitions.updateOne({ _id: oid(req.params.id) }, { $push: { reviews: review } }));
+});
+
+app.use("/api", (req, res) => res.status(404).send({ message: "API route not found" }));
+app.use((err, req, res, next) => {
+  if (err.name === "BSONError") return res.status(400).send({ message: "Invalid id" });
+  res.status(500).send({ message: err.message });
+});
