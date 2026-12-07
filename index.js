@@ -272,3 +272,23 @@ app.patch("/api/profile", verifyToken, async (req, res) => {
   if (!name?.trim()) return bad(res, "Name is required");
   res.send(await users.updateOne({ _id: req.user._id }, { $set: { name, phone, bio, image } }));
 });
+
+// ---------- Stripe checkout ----------
+app.post("/api/checkout", verifyToken, async (req, res) => {
+  const { role, plan, email } = req.user;
+  if (role === "admin") return res.status(400).send({ message: "Admins do not need a plan" });
+  if (plan === "pro") return res.status(400).send({ message: "You are already on the Pro plan" });
+  const session = await stripe.checkout.sessions.create({
+    mode: "subscription", customer_email: email, metadata: { email },
+    line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: PRICES[role] * 100, recurring: { interval: "month" }, product_data: { name: `MentorLagbe Pro ${role} Plan` } } }],
+    success_url: `${CLIENT}/payment/success?session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${CLIENT}/payment/cancel`,
+  });
+  res.send({ url: session.url });
+});
+
+app.get("/api/payments/verify", verifyToken, async (req, res) => {
+  const s = await stripe.checkout.sessions.retrieve(req.query.session_id);
+  if (s.metadata.email !== req.user.email) return res.status(403).send({ message: "Forbidden" });
+  res.send({ paid: !!(await fulfill(s)) });
+});
