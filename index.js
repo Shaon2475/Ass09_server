@@ -257,3 +257,18 @@ app.patch("/api/admin/tuitions/:id/approval", verifyToken, verifyAdmin, async (r
 
 app.get("/api/admin/transactions", verifyToken, verifyAdmin, async (req, res) =>
   res.send(await payments.find().sort({ paidAt: -1 }).toArray()));
+
+// ---------- First-time role choice (Google sign-in) ----------
+app.post("/api/choose-role", verifyToken, async (req, res) => {
+  const { role } = req.body;
+  if (req.user.roleSet !== false) return bad(res, "Your role is already set");
+  if (!["student", "tutor"].includes(role)) return bad(res, "Role must be student or tutor");
+  await users.updateOne({ _id: req.user._id }, { $set: { role, roleSet: true } });
+  res.send({ role });
+});
+// ---------- Profile (all roles) ----------
+app.patch("/api/profile", verifyToken, async (req, res) => {
+  const { name, phone, bio, image } = req.body;
+  if (!name?.trim()) return bad(res, "Name is required");
+  res.send(await users.updateOne({ _id: req.user._id }, { $set: { name, phone, bio, image } }));
+});
