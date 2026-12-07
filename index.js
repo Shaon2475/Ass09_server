@@ -140,3 +140,22 @@ app.get("/api/reviews/latest", async (req, res) => {
     { $project: { _id: 0, tuitionId: { $toString: "$_id" }, tuitionTitle: "$title", name: "$reviews.studentName", rating: "$reviews.rating", feedback: "$reviews.feedback", createdAt: "$reviews.createdAt" } },
   ]).toArray());
 });
+// ---------- Tutor ----------
+const fields = (b) => ({
+  title: b.title, subject: b.subject, classLevel: b.classLevel, mode: b.mode, location: b.location,
+  monthlyFee: Number(b.monthlyFee), daysPerWeek: Number(b.daysPerWeek),
+  bannerImage: b.bannerImage, description: b.description,
+});
+
+app.post("/api/tuitions", verifyToken, verifyTutor, async (req, res) => {
+  const err = checkTuition(req.body);
+  if (err) return bad(res, err);
+  const count = await tuitions.countDocuments({ tutorEmail: req.user.email });
+  if (req.user.plan !== "pro" && count >= FREE_TUITION_LIMIT)
+    return res.status(403).send({ message: "Free plan allows only 2 tuitions. Upgrade to Pro for unlimited posts." });
+  const doc = { ...fields(req.body), tutorName: req.user.name, tutorEmail: req.user.email, approvalStatus: "pending", isActive: true, tutorVerified: req.user.plan === "pro", createdAt: new Date() };
+  res.send(await tuitions.insertOne(doc));
+});
+
+app.get("/api/tutor/tuitions", verifyToken, verifyTutor, async (req, res) =>
+  res.send(await tuitions.find({ tutorEmail: req.user.email }).sort({ createdAt: -1 }).toArray()));
