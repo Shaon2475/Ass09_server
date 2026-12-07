@@ -215,3 +215,13 @@ app.delete("/api/applications/:id", verifyToken, verifyStudent, async (req, res)
   if (!r.deletedCount) return res.status(400).send({ message: "Only pending applications can be cancelled" });
   res.send(r);
 });
+
+app.get("/api/student/stats", verifyToken, verifyStudent, async (req, res) => {
+  const studentEmail = req.user.email;
+  const [total, accepted, pending] = await Promise.all([
+    applications.countDocuments({ studentEmail }),
+    applications.countDocuments({ studentEmail, status: "accepted" }),
+    applications.countDocuments({ studentEmail, status: "pending" }),
+  ]);
+  res.send({ total, accepted, pending, plan: req.user.plan });
+});
