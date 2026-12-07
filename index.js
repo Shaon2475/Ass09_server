@@ -190,3 +190,28 @@ app.get("/api/tutor/stats", verifyToken, verifyTutor, async (req, res) => {
   ]);
   res.send({ total, active, applicants, plan: req.user.plan });
 });
+
+// ---------- Student ----------
+app.post("/api/applications", verifyToken, verifyStudent, async (req, res) => {
+  const { tuitionId, studentPhone, preferredSchedule, studentNote } = req.body;
+  if (!studentPhone?.trim() || !preferredSchedule?.trim() || !studentNote?.trim()) return bad(res, "Phone, preferred schedule and note are required");
+  const t = await tuitions.findOne({ _id: oid(tuitionId), approvalStatus: "approved", isActive: true });
+  if (!t) return res.status(404).send({ message: "Tuition is not available" });
+  const dup = await applications.findOne({ tuitionId, studentEmail: req.user.email });
+  if (dup) return res.status(409).send({ message: "You have already applied for this tuition" });
+  res.send(await applications.insertOne({
+    tuitionId, tuitionTitle: t.title, subject: t.subject, monthlyFee: t.monthlyFee,
+    tutorName: t.tutorName, tutorEmail: t.tutorEmail,
+    studentName: req.user.name, studentEmail: req.user.email,
+    studentPhone, preferredSchedule, studentNote, priority: req.user.plan === "pro", status: "pending", appliedAt: new Date(), // Pro students = priority booking
+  }));
+});
+
+app.get("/api/student/applications", verifyToken, verifyStudent, async (req, res) =>
+  res.send(await applications.find({ studentEmail: req.user.email }).sort({ appliedAt: -1 }).toArray()));
+
+app.delete("/api/applications/:id", verifyToken, verifyStudent, async (req, res) => {
+  const r = await applications.deleteOne({ _id: oid(req.params.id), studentEmail: req.user.email, status: "pending" });
+  if (!r.deletedCount) return res.status(400).send({ message: "Only pending applications can be cancelled" });
+  res.send(r);
+});
