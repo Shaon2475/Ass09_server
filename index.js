@@ -303,3 +303,23 @@ app.post("/api/upload", verifyToken, async (req, res) => {
   if (!j.success) return res.status(400).send({ message: "Image upload failed" });
   res.send({ url: j.data.display_url });
 });
+
+// ---------- Stripe customer portal (manage / cancel subscription) ----------
+app.post("/api/billing-portal", verifyToken, async (req, res) => {
+  if (!req.user.stripeCustomerId) return res.status(400).send({ message: "No active Stripe subscription found" });
+  const p = await stripe.billingPortal.sessions.create({ customer: req.user.stripeCustomerId, return_url: `${CLIENT}/pricing` });
+  res.send({ url: p.url });
+});
+
+// ---------- Bookmarks (saved ids live on the user document) ----------
+app.post("/api/bookmarks/:id", verifyToken, verifyStudent, async (req, res) => {
+  const list = req.user.bookmarks || [];
+  const saved = list.includes(req.params.id);
+  if (!saved && req.user.plan !== "pro" && list.length >= FREE_BOOKMARK_LIMIT)
+    return res.status(403).send({ message: `Free plan allows only ${FREE_BOOKMARK_LIMIT} saved tuitions. Upgrade to Pro for unlimited bookmarks.` });
+  await users.updateOne({ _id: req.user._id }, saved ? { $pull: { bookmarks: req.params.id } } : { $addToSet: { bookmarks: req.params.id } });
+  res.send({ saved: !saved });
+});
+
+app.get("/api/student/bookmarks", verifyToken, verifyStudent, async (req, res) =>
+  res.send(await tuitions.find({ _id: { $in: (req.user.bookmarks || []).map(oid) } }).toArray()));
