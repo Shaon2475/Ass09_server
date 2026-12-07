@@ -159,3 +159,15 @@ app.post("/api/tuitions", verifyToken, verifyTutor, async (req, res) => {
 
 app.get("/api/tutor/tuitions", verifyToken, verifyTutor, async (req, res) =>
   res.send(await tuitions.find({ tutorEmail: req.user.email }).sort({ createdAt: -1 }).toArray()));
+
+app.put("/api/tuitions/:id", verifyToken, verifyTutor, async (req, res) => {
+  const err = checkTuition(req.body);
+  if (err) return bad(res, err);
+  res.send(await tuitions.updateOne({ _id: oid(req.params.id), tutorEmail: req.user.email }, { $set: fields(req.body) }));
+});
+
+app.delete("/api/tuitions/:id", verifyToken, verifyTutor, async (req, res) =>
+  res.send(await tuitions.deleteOne({ _id: oid(req.params.id), tutorEmail: req.user.email })));
+
+app.patch("/api/tuitions/:id/toggle", verifyToken, verifyTutor, async (req, res) =>
+  res.send(await tuitions.updateOne({ _id: oid(req.params.id), tutorEmail: req.user.email }, [{ $set: { isActive: { $not: "$isActive" } } }])));
