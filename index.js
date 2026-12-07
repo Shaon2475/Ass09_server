@@ -35,3 +35,20 @@ const checkTuition = (b) => {
 
 app.use(cors({ origin: CLIENT, credentials: true }));
 app.all("/api/auth/*splat", toNodeHandler(auth)); // BetterAuth (must be before express.json)
+
+// ---------- Stripe: save payment + make user Pro (used by webhook AND verify) ----------
+async function fulfill(s) {
+  if (s.payment_status !== "paid") return null;
+  const old = await payments.findOne({ stripeSessionId: s.id });
+  if (old) return old; // already saved
+  const user = await users.findOne({ email: s.metadata.email });
+  const doc = {
+    userEmail: user.email, userName: user.name, userRole: user.role,
+    planName: `Pro ${user.role}`, amount: s.amount_total / 100, currency: s.currency,
+    transactionId: s.payment_intent || s.invoice, stripeSessionId: s.id, paymentStatus: "paid", paidAt: new Date(),
+  };
+  await payments.insertOne(doc);
+  await users.updateOne({ _id: user._id }, { $set: { plan: "pro", stripeCustomerId: s.customer, stripeSubscriptionId: s.subscription } });
+  await tuitions.updateMany({ tutorEmail: user.email }, { $set: { tutorVerified: true } }); // Pro tutor verified badge
+  return doc;
+}
