@@ -102,3 +102,41 @@ const verifyTutor = roleGuard("tutor");
 const verifyAdmin = roleGuard("admin");
 
 app.get("/", (req, res) => res.send("MentorLagbe API is running"));
+
+// ---------- Public tuitions (server-side search, filter, pagination) ----------
+app.get("/api/tuitions", async (req, res) => {
+  const { search = "", subject, classLevel, mode, page = 1, limit = 9 } = req.query;
+  const q = { approvalStatus: "approved", isActive: true };
+  if (search) {
+    const r = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    q.$or = [{ title: r }, { subject: r }];
+  }
+  if (subject) q.subject = subject;
+  if (classLevel) q.classLevel = classLevel;
+  if (mode) q.mode = mode;
+  const lim = Math.min(Number(limit) || 9, 50);
+  const skip = (Math.max(Number(page), 1) - 1) * lim;
+  const [items, total] = await Promise.all([
+    tuitions.find(q).sort({ createdAt: -1 }).skip(skip).limit(lim).toArray(),
+    tuitions.countDocuments(q),
+  ]);
+  res.send({ items, total, pages: Math.ceil(total / lim) });
+});
+
+app.get("/api/tuitions/:id", async (req, res) => {
+  const tuition = await tuitions.findOne({ _id: oid(req.params.id), approvalStatus: "approved" });
+  if (!tuition) return res.status(404).send({ message: "Tuition not found" });
+  const tutor = await users.findOne({ email: tuition.tutorEmail }, { projection: { name: 1, image: 1, bio: 1, plan: 1, email: 1 } });
+  res.send({ tuition, tutor });
+});
+// latest real student reviews for the home page
+app.get("/api/reviews/latest", async (req, res) => {
+  const limit = Math.min(Number(req.query.limit) || 6, 20);
+  res.send(await tuitions.aggregate([
+    { $match: { approvalStatus: "approved", reviews: { $exists: true, $ne: [] } } },
+    { $unwind: "$reviews" },
+    { $sort: { "reviews.createdAt": -1 } },
+    { $limit: limit },
+    { $project: { _id: 0, tuitionId: { $toString: "$_id" }, tuitionTitle: "$title", name: "$reviews.studentName", rating: "$reviews.rating", feedback: "$reviews.feedback", createdAt: "$reviews.createdAt" } },
+  ]).toArray());
+});
