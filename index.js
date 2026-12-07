@@ -52,3 +52,27 @@ async function fulfill(s) {
   await tuitions.updateMany({ tutorEmail: user.email }, { $set: { tutorVerified: true } }); // Pro tutor verified badge
   return doc;
 }
+
+app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), async (req, res) => {
+  try {
+    const event = stripe.webhooks.constructEvent(req.body, req.headers["stripe-signature"], process.env.STRIPE_WEBHOOK_SECRET);
+    const o = event.data.object;
+    if (event.type === "checkout.session.completed") await fulfill(o);
+    // monthly renewal: save a new payment record
+    if (event.type === "invoice.paid" && o.billing_reason === "subscription_cycle") {
+      const user = await users.findOne({ email: o.customer_email });
+      if (user && !(await payments.findOne({ stripeSessionId: o.id })))
+        await payments.insertOne({ userEmail: user.email, userName: user.name, userRole: user.role, planName: `Pro ${user.role}`, amount: o.amount_paid / 100, currency: o.currency, transactionId: o.id, stripeSessionId: o.id, paymentStatus: "paid", paidAt: new Date() });
+    }
+    // subscription cancelled or unpaid: back to free plan
+    if (event.type === "customer.subscription.deleted") {
+      const u = await users.findOneAndUpdate({ stripeSubscriptionId: o.id }, { $set: { plan: "free" } });
+      if (u) await tuitions.updateMany({ tutorEmail: u.email }, { $set: { tutorVerified: false } });
+    }
+    res.send({ received: true });
+  } catch (e) {
+    res.status(400).send(e.message);
+  }
+});
+
+app.use(express.json({ limit: "10mb" }));
