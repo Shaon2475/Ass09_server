@@ -3,7 +3,7 @@
 **Purpose:** Express + MongoDB API for the MentorLagbe tuition platform (BetterAuth, JWT role middlewares, Stripe subscriptions, ImgBB uploads).
 
 - **Live API:** https://YOUR-SERVER-URL
-- **Client repo / live site:** https://YOUR-CLIENT-URL
+- **Client repo / live site:** https://github.com/Shaon2475/Ass09_client.git
 - **Admin:** admin@mentorlagbe.com / Admin@123
 
 ## Key features
@@ -27,11 +27,6 @@ Also enable the **Customer Portal** in Stripe Dashboard > Settings > Billing so 
 In production, add the webhook endpoint `https://YOUR-SERVER-URL/api/stripe/webhook` in Stripe.
 
 Google login (optional): add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and set the redirect URI to `https://YOUR-CLIENT-URL/api/auth/callback/google`. Google users start as students.
-
-## Deploy (Vercel)
-`vercel.json` is included. Import the server repo in Vercel (Framework: Other), add every variable from `.env.example`
-(`CLIENT_URL` = your client live URL, no trailing slash), allow `0.0.0.0/0` in MongoDB Atlas Network Access,
-then add the Stripe webhook `https://YOUR-SERVER-URL/api/stripe/webhook`. Run `npm run seed` once from your computer.
 
 ## npm packages
 express, cors, dotenv, mongodb, better-auth, jsonwebtoken, stripe
